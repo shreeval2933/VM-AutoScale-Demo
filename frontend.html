@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>VM Monitor</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Arial, sans-serif; background: #0f172a; color: #e2e8f0; min-height: 100vh; }
+
+  header {
+    background: #1e293b;
+    border-bottom: 1px solid #334155;
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  header h1 { font-size: 18px; font-weight: 700; }
+  .status-dot {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 13px; color: #4ade80;
+  }
+  .dot { width: 8px; height: 8px; background: #4ade80; border-radius: 50%; animation: blink 2s infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  .page { padding: 24px; max-width: 900px; margin: 0 auto; }
+
+  /* Metric cards */
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 24px; }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px;
+  }
+  .card-label { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #94a3b8; margin-bottom: 8px; }
+  .card-value { font-size: 36px; font-weight: 700; font-family: monospace; margin-bottom: 10px; }
+  .bar-bg { background: #334155; border-radius: 4px; height: 6px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 4px; transition: width 0.6s ease; }
+
+  /* Gauge colors */
+  .green  { color: #4ade80; }
+  .amber  { color: #fbbf24; }
+  .red    { color: #f87171; }
+  .fill-green  { background: #4ade80; }
+  .fill-amber  { background: #fbbf24; }
+  .fill-red    { background: #f87171; }
+  .fill-blue   { background: #60a5fa; }
+
+  /* Controls */
+  .controls {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 24px;
+  }
+  .controls h2 { font-size: 14px; font-weight: 700; margin-bottom: 14px; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; }
+  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  button {
+    padding: 10px 20px;
+    border-radius: 7px;
+    border: none;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: Arial, sans-serif;
+    transition: opacity 0.15s;
+  }
+  button:hover { opacity: 0.85; }
+  .btn-red   { background: #dc2626; color: #fff; }
+  .btn-green { background: #16a34a; color: #fff; }
+  .btn-blue  { background: #2563eb; color: #fff; }
+
+  /* Alert log */
+  .log-box {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px;
+  }
+  .log-box h2 { font-size: 14px; font-weight: 700; margin-bottom: 14px; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; }
+  .log-list { display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto; }
+  .log-item {
+    display: flex; align-items: flex-start; gap: 10px;
+    background: #0f172a; border-radius: 6px; padding: 10px 12px; font-size: 12px;
+  }
+  .log-dot { width: 6px; height: 6px; border-radius: 50%; margin-top: 3px; flex-shrink: 0; }
+  .log-dot-green  { background: #4ade80; }
+  .log-dot-amber  { background: #fbbf24; }
+  .log-dot-red    { background: #f87171; }
+  .log-time { color: #64748b; font-family: monospace; font-size: 11px; margin-top: 2px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>⚡ VM AutoScale Monitor</h1>
+  <div class="status-dot"><span class="dot"></span> monitoring-vm · Ubuntu 22.04</div>
+</header>
+
+<div class="page">
+
+  <!-- Metric Cards -->
+  <div class="cards">
+    <div class="card">
+      <div class="card-label">CPU Usage</div>
+      <div class="card-value" id="cpu-val">--%</div>
+      <div class="bar-bg"><div class="bar-fill fill-green" id="cpu-bar" style="width:0%"></div></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Memory Usage</div>
+      <div class="card-value" id="mem-val">--%</div>
+      <div class="bar-bg"><div class="bar-fill fill-blue" id="mem-bar" style="width:0%"></div></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Threshold</div>
+      <div class="card-value" id="threshold-val" style="color:#fbbf24">75%</div>
+      <div class="bar-bg"><div class="bar-fill fill-amber" style="width:75%"></div></div>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <h2>Controls</h2>
+    <div class="btn-row">
+      <button class="btn-red"   onclick="startStress()">⚡ Start CPU Stress</button>
+      <button class="btn-green" onclick="stopStress()">✓ Stop Stress</button>
+      <button class="btn-blue"  onclick="checkHealth()">↻ Refresh</button>
+    </div>
+  </div>
+
+  <!-- Alert Log -->
+  <div class="log-box">
+    <h2>Alert Log</h2>
+    <div class="log-list" id="log-list">
+      <div class="log-item">
+        <span class="log-dot log-dot-green"></span>
+        <div>
+          <div>Monitoring started</div>
+          <div class="log-time" id="start-time"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const APP_URL = 'http://localhost:5000';
+let stressing = false;
+let alertFired = false;
+const THRESHOLD = 75;
+
+document.getElementById('start-time').textContent = new Date().toLocaleTimeString();
+
+function color(val) {
+  if (val >= THRESHOLD) return 'red';
+  if (val >= THRESHOLD * 0.8) return 'amber';
+  return 'green';
+}
+function fillClass(val) {
+  if (val >= THRESHOLD) return 'fill-red';
+  if (val >= THRESHOLD * 0.8) return 'fill-amber';
+  return 'fill-green';
+}
+
+function addLog(msg, level = 'green') {
+  const list = document.getElementById('log-list');
+  const item = document.createElement('div');
+  item.className = 'log-item';
+  item.innerHTML = `
+    <span class="log-dot log-dot-${level}"></span>
+    <div>
+      <div>${msg}</div>
+      <div class="log-time">${new Date().toLocaleTimeString()}</div>
+    </div>`;
+  list.insertBefore(item, list.firstChild);
+  if (list.children.length > 10) list.removeChild(list.lastChild);
+}
+
+function updateCard(id, barId, val) {
+  const el = document.getElementById(id);
+  const bar = document.getElementById(barId);
+  el.textContent = val + '%';
+  el.className = 'card-value ' + color(val);
+  bar.style.width = val + '%';
+  bar.className = 'bar-fill ' + fillClass(val);
+}
+
+async function checkHealth() {
+  try {
+    const res = await fetch(APP_URL + '/health');
+    const data = await res.json();
+    const cpu = Math.round(data.cpu_percent);
+    const mem = Math.round(data.memory_percent);
+
+    updateCard('cpu-val', 'cpu-bar', cpu);
+    updateCard('mem-val', 'mem-bar', mem);
+
+    if (cpu >= THRESHOLD && !alertFired) {
+      alertFired = true;
+      addLog(`⚠ CPU ${cpu}% exceeded threshold — scale-out triggered!`, 'red');
+    } else if (cpu < THRESHOLD - 5 && alertFired) {
+      alertFired = false;
+      addLog(`CPU recovered to ${cpu}%`, 'green');
+    }
+  } catch (e) {
+    addLog('Cannot reach Flask app at localhost:5000', 'amber');
+  }
+}
+
+async function startStress() {
+  try {
+    await fetch(APP_URL + '/stress/start');
+    stressing = true;
+    addLog('CPU stress started', 'amber');
+  } catch (e) {
+    addLog('Failed to reach app — is it running?', 'amber');
+  }
+}
+
+async function stopStress() {
+  try {
+    await fetch(APP_URL + '/stress/stop');
+    stressing = false;
+    addLog('CPU stress stopped', 'green');
+  } catch (e) {
+    addLog('Failed to reach app', 'amber');
+  }
+}
+
+// Poll every 3 seconds
+checkHealth();
+setInterval(checkHealth, 3000);
+</script>
+</body>
+</html>
